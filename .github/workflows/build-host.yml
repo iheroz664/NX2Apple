@@ -13,11 +13,13 @@ jobs:
       - name: Install XcodeGen
         run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
 
-      - name: Select Xcode
+      - name: Select Latest Xcode (Swift 6.2)
         run: |
-          XCODE_APP=$(ls -d /Applications/Xcode*.app | head -n 1)
+          ls -d /Applications/Xcode*.app
+          XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
+          swift --version
 
       - name: Sync Upstream Engine
         run: |
