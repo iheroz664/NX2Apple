@@ -105,8 +105,11 @@ struct TouchLayoutEditorView: View {
         return ZStack {
             ShellPalette.background.ignoresSafeArea()
 #if os(iOS)
-            TouchLayoutGeometryProbe { liveGeometry = $0 }
-                .ignoresSafeArea(.container)
+            TouchLayoutGeometryProbe { geometry in
+                liveGeometry = geometry
+                applyLiveGeometry(geometry, isPad: isPad)
+            }
+            .ignoresSafeArea(.container)
 #endif
             VStack(spacing: 0) {
                 editorTopBar
@@ -122,11 +125,7 @@ struct TouchLayoutEditorView: View {
 #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-#if os(iOS)
-        .onChange(of: liveGeometry, initial: true) { _, geometry in
-            applyLiveGeometry(geometry, isPad: isPad)
-        }
-#else
+#if !os(iOS)
         .onChange(of: actualScreen, initial: true) { _, newScreen in
             applyScreen(newScreen)
         }
