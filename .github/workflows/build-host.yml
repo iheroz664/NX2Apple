@@ -10,6 +10,9 @@ jobs:
       - name: Checkout NX2Apple
         uses: actions/checkout@v4
 
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
       - name: Select Xcode
         run: |
           XCODE_APP=$(ls -d /Applications/Xcode*.app | head -n 1)
@@ -24,24 +27,17 @@ jobs:
             cd engine && git checkout "$ENGINE_COMMIT" && cd ..
           fi
 
-      - name: Inspect & Build iOS Host + Metal Shaders
+      - name: Build iOS Host & Metal Shaders
         run: |
           mkdir -p output
-          ls -la frontend-ios/ || true
-          ls -la engine/dm/ios/ || true
-          find . -maxdepth 3 -name "*.xcodeproj" -o -name "build*.py" -o -name "Makefile"
-          if [ -d "frontend-ios" ]; then
-            cd frontend-ios
-            PROJ=$(ls -d *.xcodeproj | head -n 1)
-            if [ -n "$PROJ" ]; then
-              xcodebuild -project "$PROJ" -alltargets -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$GITHUB_WORKSPACE/output/ios-build" || true
-            fi
-            cd "$GITHUB_WORKSPACE"
-          fi
-          cp -R engine/dm/ios output/engine-ios 2>/dev/null || true
+          cd engine/dm/ios
+          xcodegen generate
+          PROJ=$(ls -d *.xcodeproj | head -n 1)
+          xcodebuild -project "$PROJ" -alltargets -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$GITHUB_WORKSPACE/output/ios-build"
+          cd "$GITHUB_WORKSPACE"
 
       - name: Upload Built Runtime
         uses: actions/upload-artifact@v4
         with:
           name: nxnative-ios-runtime
-          path: output/
+          path: output/ios-build/
