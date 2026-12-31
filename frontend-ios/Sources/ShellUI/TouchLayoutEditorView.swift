@@ -45,107 +45,144 @@ struct TouchLayoutEditorView: View {
     static let arrowSize: CGFloat = 48
 
     var body: some View {
+        editorObservers
+            .confirmationDialog(ShellStrings.text("Discard changes?"), isPresented: $model.confirmingExit, titleVisibility: .visible) {
+                exitDialogActions
+            } message: {
+                Text(ShellStrings.text("Your changes will be lost."))
+            }
+    }
+
+    private var editorObservers: some View {
+        editorGestures
+            .onChange(of: model.stepCount) { _, _ in stepCountChanged() }
+            .onChange(of: model.selected) { _, _ in idleActivity &+= 1 }
+            .onChange(of: model.rejectCount) { _, _ in rejectCountChanged() }
+            .onChange(of: model.rejected) { _, rejected in rejectedChanged(rejected) }
+            .onChange(of: dragGestureActive) { wasActive, isActive in dragGestureChanged(wasActive, isActive) }
+            .onDisappear { cancelRejectionBanner() }
+            .sensoryFeedback(.selection, trigger: model.stepCount)
+            .sensoryFeedback(.warning, trigger: model.rejectCount)
+    }
+
+    private var editorGestures: some View {
+        editorArea
+            .simultaneousGesture(TapGesture().onEnded { hintVisible = false; idleActivity &+= 1 })
+            .task { try? Tips.configure([.displayFrequency(.immediate)]) }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("touchLayout.editor")
+            .foregroundStyle(.white)
+            .preferredColorScheme(.dark)
+    }
+
+    private var editorArea: some View {
         GeometryReader { proxy in
-            let contentInsets = proxy.safeAreaInsets
-            let windowSize = CGSize(width: proxy.size.width + contentInsets.leading + contentInsets.trailing,
-                                    height: proxy.size.height + contentInsets.top + contentInsets.bottom)
-            let physicalPortrait = windowSize.height > windowSize.width
+            editorScene(in: proxy)
+        }
+    }
+
+    @ViewBuilder
+    private var exitDialogActions: some View {
+        Button(ShellStrings.text("Discard changes"), role: .destructive, action: discardAndClose)
+            .accessibilityIdentifier("touchLayout.discard")
+        Button(ShellStrings.text("Keep editing"), role: .cancel) { }
+            .accessibilityIdentifier("touchLayout.keepEditing")
+    }
+
+    private func editorScene(in proxy: GeometryProxy) -> some View {
+        let contentInsets = proxy.safeAreaInsets
+        let windowSize = CGSize(width: proxy.size.width + contentInsets.leading + contentInsets.trailing,
+                                height: proxy.size.height + contentInsets.top + contentInsets.bottom)
+        let physicalPortrait = windowSize.height > windowSize.width
 #if os(iOS)
-            let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
 #else
-            let division = reservedDivision(in: proxy)?.offsetBy(dx: contentInsets.leading, dy: contentInsets.top)
-            let actualScreen = TouchLayoutGeometrySnapshot(bounds: CGRect(origin: .zero, size: windowSize),
-                safeAreaInsets: .init(top: contentInsets.top, left: contentInsets.leading, bottom: contentInsets.bottom, right: contentInsets.trailing),
-                division: division, hingeStatus: nil).screen
+        let division = reservedDivision(in: proxy)?.offsetBy(dx: contentInsets.leading, dy: contentInsets.top)
+        let actualScreen = TouchLayoutGeometrySnapshot(bounds: CGRect(origin: .zero, size: windowSize),
+            safeAreaInsets: .init(top: contentInsets.top, left: contentInsets.leading, bottom: contentInsets.bottom, right: contentInsets.trailing),
+            division: division, hingeStatus: nil).screen
 #endif
-            ZStack {
-                ShellPalette.background.ignoresSafeArea()
+        return ZStack {
+            ShellPalette.background.ignoresSafeArea()
 #if os(iOS)
-                TouchLayoutGeometryProbe { liveGeometry = $0 }
-                    .ignoresSafeArea(.container)
+            TouchLayoutGeometryProbe { liveGeometry = $0 }
+                .ignoresSafeArea(.container)
 #endif
-                VStack(spacing: 0) {
-                    editorTopBar
-                    crossOrientationBanner
-                    canvas
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.horizontal, model.isCrossOrientationPreview ? 12 : 6)
-                        .padding(.vertical, 4)
-                    editorBottomDock(physicalPortrait: physicalPortrait)
-                }
-#if os(iOS)
-                .allowsHitTesting(liveGeometry != nil)
-#endif
+            VStack(spacing: 0) {
+                editorTopBar
+                crossOrientationBanner
+                canvas
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, model.isCrossOrientationPreview ? 12 : 6)
+                    .padding(.vertical, 4)
+                editorBottomDock(physicalPortrait: physicalPortrait)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
 #if os(iOS)
-            .onChange(of: liveGeometry, initial: true) { _, geometry in
-                guard let geometry else { return }
-                let context = Self.editorContext(geometry: geometry, isPad: isPad)
-                model.updateScreen(context.screen)
-                drag = nil
-                bounce = .zero
-            }
+            .allowsHitTesting(liveGeometry != nil)
+#endif
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+#if os(iOS)
+        .onChange(of: liveGeometry, initial: true) { _, geometry in
+            applyLiveGeometry(geometry, isPad: isPad)
+        }
 #else
-            .onChange(of: actualScreen, initial: true) { _, newScreen in
-                model.updateScreen(newScreen)
-                drag = nil
-                bounce = .zero
-            }
+        .onChange(of: actualScreen, initial: true) { _, newScreen in
+            applyScreen(newScreen)
+        }
 #endif
+    }
+
+    private func applyLiveGeometry(_ geometry: TouchLayoutGeometrySnapshot?, isPad: Bool) {
+        guard let geometry else { return }
+        applyScreen(Self.editorContext(geometry: geometry, isPad: isPad).screen)
+    }
+
+    private func applyScreen(_ screen: PadScreen) {
+        model.updateScreen(screen)
+        drag = nil
+        bounce = .zero
+    }
+
+    private func stepCountChanged() {
+        if drag == nil { idleActivity &+= 1 }
+    }
+
+    private func rejectCountChanged() {
+        guard model.rejected else { return }
+        rejectionDismissTask?.cancel()
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            rejectionBannerVisible = true
         }
-        .simultaneousGesture(TapGesture().onEnded { hintVisible = false; idleActivity &+= 1 })
-        .task { try? Tips.configure([.displayFrequency(.immediate)]) }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("touchLayout.editor")
-        .foregroundStyle(.white).preferredColorScheme(.dark)
-        .onChange(of: model.stepCount) { _, _ in if drag == nil { idleActivity &+= 1 } }
-        .onChange(of: model.selected) { _, _ in idleActivity &+= 1 }
-        .onChange(of: model.rejectCount) { _, _ in
-            guard model.rejected else { return }
-            rejectionDismissTask?.cancel()
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                rejectionBannerVisible = true
-            }
-            rejectionDismissTask = Task { @MainActor in
-                try? await Task.sleep(for: .seconds(2.4))
-                guard !Task.isCancelled else { return }
-                withAnimation(reduceMotion ? nil : .easeIn(duration: 0.2)) {
-                    rejectionBannerVisible = false
-                }
-            }
-        }
-        .onChange(of: model.rejected) { _, rejected in
-            if !rejected {
-                rejectionDismissTask?.cancel()
-                rejectionDismissTask = nil
-                withAnimation(reduceMotion ? nil : .easeIn(duration: 0.16)) {
-                    rejectionBannerVisible = false
-                }
-            }
-        }
-        .onDisappear {
-            rejectionDismissTask?.cancel()
-            rejectionDismissTask = nil
-        }
-        .onChange(of: dragGestureActive) { wasActive, isActive in
-            guard wasActive, !isActive else { return }
-            Task { @MainActor in
-                guard drag != nil else { return }
-                drag = nil
-                bounce = .zero
-                model.dragEnded(rejected: false)
+        rejectionDismissTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.4))
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeIn(duration: 0.2)) {
+                rejectionBannerVisible = false
             }
         }
-        .sensoryFeedback(.selection, trigger: model.stepCount)
-        .sensoryFeedback(.warning, trigger: model.rejectCount)
-        .confirmationDialog(ShellStrings.text("Discard changes?"), isPresented: $model.confirmingExit, titleVisibility: .visible) {
-            Button(ShellStrings.text("Discard changes"), role: .destructive, action: discardAndClose)
-                .accessibilityIdentifier("touchLayout.discard")
-            Button(ShellStrings.text("Keep editing"), role: .cancel) { }
-                .accessibilityIdentifier("touchLayout.keepEditing")
-        } message: {
-            Text(ShellStrings.text("Your changes will be lost."))
+    }
+
+    private func rejectedChanged(_ rejected: Bool) {
+        guard !rejected else { return }
+        cancelRejectionBanner()
+        withAnimation(reduceMotion ? nil : .easeIn(duration: 0.16)) {
+            rejectionBannerVisible = false
+        }
+    }
+
+    private func cancelRejectionBanner() {
+        rejectionDismissTask?.cancel()
+        rejectionDismissTask = nil
+    }
+
+    private func dragGestureChanged(_ wasActive: Bool, _ isActive: Bool) {
+        guard wasActive, !isActive else { return }
+        Task { @MainActor in
+            guard drag != nil else { return }
+            drag = nil
+            bounce = .zero
+            model.dragEnded(rejected: false)
         }
     }
 
@@ -392,27 +429,26 @@ struct TouchLayoutEditorView: View {
 
     private func selectedToolbar(for selected: TouchLayout.Control) -> some View {
         GlassEffectContainer(spacing: 12) {
-        HStack(spacing: 8) {
-            selectedReset.labelStyle(.iconOnly).frame(width: 44, height: 44)
+            HStack(spacing: 8) {
+                selectedReset.labelStyle(.iconOnly).frame(width: 44, height: 44)
 
-            if selected == .face || selected.isFaceKey {
-                Toggle(isOn: Binding(get: { model.together }, set: { if !ignoresPress() { model.setTogether($0) } })) {
-                    Image(systemName: "square.on.square.squareshape.controlhandles")
-                        .foregroundStyle(model.together ? Color.black : Color.white)
+                if selected == .face || selected.isFaceKey {
+                    Toggle(isOn: Binding(get: { model.together }, set: { if !ignoresPress() { model.setTogether($0) } })) {
+                        Image(systemName: "square.on.square.squareshape.controlhandles")
+                            .foregroundStyle(model.together ? Color.black : Color.white)
+                    }
+                    .toggleStyle(.button)
+                    .buttonStyle(.glass)
+                    .frame(width: 44, height: 44)
+                    .tint(ShellPalette.cream)
+                    .accessibilityLabel(ShellStrings.text("Move A B X Y together"))
+                    .accessibilityIdentifier("touchLayout.together")
+                    .shellTarget("lay.row.\(Self.togetherRow)") { model.setTogether(!model.together) }
                 }
-                .toggleStyle(.button)
-                .buttonStyle(.glass)
-                .frame(width: 44, height: 44)
-                .tint(ShellPalette.cream)
-                .accessibilityLabel(ShellStrings.text("Move A B X Y together"))
-                .accessibilityIdentifier("touchLayout.together")
-                .shellTarget("lay.row.\(Self.togetherRow)") { model.setTogether(!model.together) }
             }
+            .padding(6)
+            .frame(width: selectedToolbarWidth(for: selected), height: 56)
         }
-        .padding(6)
-        .frame(width: selectedToolbarWidth(for: selected), height: 56)
-        }
-
     }
 
     // MARK: Touch
@@ -514,15 +550,13 @@ struct TouchLayoutEditorView: View {
         return Button { if !ignoresPress() { model.putBack() } } label: {
             Image(systemName: "arrow.counterclockwise")
         }
-            .buttonStyle(.glass)
-            .frame(width: 44, height: 44)
-            .accessibilityLabel(ShellStrings.text("Reset this control"))
-            .disabled(!canPutBack)
-            .accessibilityIdentifier("touchLayout.putBack")
-            .shellTarget("lay.putBack", enabled: canPutBack) { model.putBack() }
+        .buttonStyle(.glass)
+        .frame(width: 44, height: 44)
+        .accessibilityLabel(ShellStrings.text("Reset this control"))
+        .disabled(!canPutBack)
+        .accessibilityIdentifier("touchLayout.putBack")
+        .shellTarget("lay.putBack", enabled: canPutBack) { model.putBack() }
     }
-
-
 }
 
 /// The Arrangement row of the shell settings' Touch controls group: whether the controls are where they are built in, and the button
