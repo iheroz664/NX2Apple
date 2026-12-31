@@ -19,7 +19,7 @@ jobs:
       - name: Sync Upstream Engine
         run: |
           ENGINE_COMMIT=$(cat engine-commit.txt 2>/dev/null || echo "main")
-          git clone https://github.com engine
+          git clone https://github.com/seedds/nxnative.git engine
           if [ "$ENGINE_COMMIT" != "main" ]; then
             cd engine && git checkout "$ENGINE_COMMIT" && cd ..
           fi
