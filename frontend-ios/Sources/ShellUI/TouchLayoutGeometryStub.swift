@@ -1,12 +1,15 @@
 import SwiftUI
 
-enum TouchLayoutGeometrySnapshot {
+struct TouchLayoutGeometrySnapshot {
     enum HingeStatus: Equatable {
         case closed
         case partiallyOpen
         case open
         case unknown
     }
+
+    var screen: PadScreen
+    var hingeStatus: HingeStatus?
 }
 
 struct TouchLayoutGeometryProbe: View {
