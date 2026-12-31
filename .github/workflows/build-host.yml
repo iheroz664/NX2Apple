@@ -10,6 +10,9 @@ jobs:
       - name: Checkout NX2Apple
         uses: actions/checkout@v4
 
+      - name: Install XcodeGen
+        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+
       - name: Select Xcode
         run: |
           XCODE_APP=$(ls -d /Applications/Xcode*.app | head -n 1)
@@ -18,19 +21,20 @@ jobs:
 
       - name: Sync Upstream Engine
         run: |
-          python3 tools/engine.py --help || true
-          cat tools/build_shell_template.py
-          cat frontend-ios/README.md | head -n 80
-          GH="https://github.com"
-          REPO="$GH/seedds/nxnative.git"
-          git clone --depth 1 "$REPO" engine || true
+          python3 tools/engine.py sync || {
+            GH="https://github.com"
+            REPO="$GH/seedds/nxnative.git"
+            git clone --depth 1 "$REPO" engine
+          }
 
-      - name: Build NX2Apple iOS Shell Template
+      - name: Build Official DmShell.app & NX2Apple.ipa
         run: |
-          mkdir -p output/ios-build
-          python3 tools/build_shell_template.py --help || true
-          python3 tools/build_shell_template.py --output output/ios-build || python3 tools/build_shell_template.py || true
-          find output/ios-build frontend-ios -maxdepth 4 2>/dev/null || true
+          mkdir -p output/ios-build/Payload
+          python3 tools/build_shell_template.py --engine engine --out output/ios-build/Payload/DmShell.app
+          cd output/ios-build
+          zip -qry NX2Apple-v1.5.9.ipa Payload
+          cd "$GITHUB_WORKSPACE"
+          ls -lh output/ios-build/
 
       - name: Upload Built Runtime
         uses: actions/upload-artifact@v4
