@@ -3,6 +3,9 @@ name: Build Updated iOS Host & Shaders
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: build-ios-runtime
   cancel-in-progress: true
@@ -11,6 +14,8 @@ jobs:
   build-ios-runtime:
     runs-on: macos-15-intel
     timeout-minutes: 60
+    env:
+      XG_VER: "2.44.1"
     steps:
       - name: Checkout NX2Apple
         uses: actions/checkout@v4
@@ -18,9 +23,9 @@ jobs:
       - name: Install XcodeGen
         run: |
           set -euo pipefail
-          XG_VER=2.44.1
           mkdir -p "$HOME/bin"
-          if curl -fsSL -o xcodegen.zip "https://github.com/yonaskolb/XcodeGen/releases/download/${XG_VER}/xcodegen.zip"; then
+          if curl -fsSL -o xcodegen.zip \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XG_VER}/xcodegen.zip"; then
             unzip -qo xcodegen.zip -d xcodegen-dist
             rm -rf "$HOME/xcodegen"
             mv xcodegen-dist/xcodegen "$HOME/xcodegen"
@@ -33,12 +38,12 @@ jobs:
           export PATH="$HOME/bin:$PATH"
           xcodegen --version || true
 
-      - name: Select Latest Xcode (Swift 6.2)
+      - name: Select newest Xcode
         run: |
           set -euo pipefail
-          ls -d /Applications/Xcode*.app
           XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
           xcodebuild -version
           swift --version
 
@@ -52,7 +57,7 @@ jobs:
           fi
           test -d engine
 
-      - name: Remove broken probe file
+      - name: Remove broken probe file if present
         run: |
           set -euo pipefail
           find . -name 'TouchLayoutGeometryProbe.swift' -not -path './.git/*' -print -delete
