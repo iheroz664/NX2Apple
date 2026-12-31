@@ -1,0 +1,47 @@
+name: Build Updated iOS Host & Shaders
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios-runtime:
+    runs-on: macos-26
+    steps:
+      - name: Checkout NX2Apple
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode*.app | head -n 1)
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Sync Upstream Engine
+        run: |
+          ENGINE_COMMIT=$(cat engine-commit.txt 2>/dev/null || echo "main")
+          git clone https://github.com engine
+          if [ "$ENGINE_COMMIT" != "main" ]; then
+            cd engine && git checkout "$ENGINE_COMMIT" && cd ..
+          fi
+
+      - name: Inspect & Build iOS Host + Metal Shaders
+        run: |
+          mkdir -p output
+          ls -la frontend-ios/ || true
+          ls -la engine/dm/ios/ || true
+          find . -maxdepth 3 -name "*.xcodeproj" -o -name "build*.py" -o -name "Makefile"
+          if [ -d "frontend-ios" ]; then
+            cd frontend-ios
+            PROJ=$(ls -d *.xcodeproj | head -n 1)
+            if [ -n "$PROJ" ]; then
+              xcodebuild -project "$PROJ" -alltargets -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$GITHUB_WORKSPACE/output/ios-build" || true
+            fi
+            cd "$GITHUB_WORKSPACE"
+          fi
+          cp -R engine/dm/ios output/engine-ios 2>/dev/null || true
+
+      - name: Upload Built Runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: nxnative-ios-runtime
+          path: output/
