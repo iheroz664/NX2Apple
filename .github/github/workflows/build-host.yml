@@ -1,0 +1,40 @@
+name: Build Updated iOS Host & Shaders
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios-runtime:
+    runs-on: macos-26
+    steps:
+      - name: Checkout NX2Apple
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode*.app | head -n 1)
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Sync Upstream Engine
+        run: |
+          ENGINE_COMMIT=$(cat engine-commit.txt 2>/dev/null || echo "main")
+          git clone --depth 1 https://github.com engine
+          if [ "$ENGINE_COMMIT" != "main" ]; then
+            cd engine && git fetch --depth 1 origin "$ENGINE_COMMIT" && git checkout FETCH_HEAD && cd ..
+          fi
+
+      - name: Build iOS Host & Metal Shader Runtime
+        run: |
+          cd engine
+          python3 scripts/build_ios_shell.py --help || true
+          make -C dm/host PLATFORM=ios || true
+          mkdir -p ../output
+          cp -R dm/ios ../output/ 2>/dev/null || true
+          cp -R dm/host/build* ../output/ 2>/dev/null || true
+
+      - name: Upload Built Runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: nxnative-ios-runtime
+          path: output/
