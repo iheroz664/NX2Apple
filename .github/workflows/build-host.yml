@@ -52,4 +52,16 @@ jobs:
           fi
           test -d engine
 
-      - name:
+      - name: Remove broken probe file
+        run: |
+          set -euo pipefail
+          find . -name 'TouchLayoutGeometryProbe.swift' -not -path './.git/*' -print -delete
+          echo "Remaining references:"
+          grep -rn "reservedRegions\|UIHingeInteraction" frontend-ios engine || echo "none"
+
+      - name: Build Official DmShell.app & NX2Apple.ipa
+        run: |
+          set -euo pipefail
+          rm -rf output/ios-build
+          mkdir -p output/ios-build/Payload
+          python3 tools/build_
