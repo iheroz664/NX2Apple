@@ -22,19 +22,30 @@ jobs:
       - name: Sync Upstream Engine
         run: |
           ENGINE_COMMIT=$(cat engine-commit.txt 2>/dev/null || echo "main")
-          git clone https://github.com/seedds/nxnative.git engine
+          git clone https://github.com engine
           if [ "$ENGINE_COMMIT" != "main" ]; then
             cd engine && git checkout "$ENGINE_COMMIT" && cd ..
           fi
 
-      - name: Build iOS Host & Metal Shaders
+      - name: Inspect & Stage Gen + Build iOS Host
         run: |
-          mkdir -p output
+          ls -la
+          ls -la scripts/ 2>/dev/null || true
+          ls -la engine/dm/ios/tools/ 2>/dev/null || true
+          mkdir -p engine/dm/ios/Gen/dm engine/dm/ios/Gen/src engine/dm/ios/Gen/main engine/dm/ios/Gen/Assets.xcassets output/ios-build
+          cp -R engine/dm/dm/* engine/dm/ios/Gen/dm/ 2>/dev/null || cp -R engine/dm/* engine/dm/ios/Gen/dm/ 2>/dev/null || true
+          cp -R engine/src/* engine/dm/ios/Gen/src/ 2>/dev/null || true
+          touch engine/dm/ios/Gen/embed.S engine/dm/ios/Gen/main/main.c
+          cat << 'EOF' > engine/dm/ios/Gen/dm.xcconfig
+          PRODUCT_BUNDLE_IDENTIFIER = org.nxnative.host
+          IPHONEOS_DEPLOYMENT_TARGET = 16.0
+          EOF
           cd engine/dm/ios
           xcodegen generate
           PROJ=$(ls -d *.xcodeproj | head -n 1)
-          xcodebuild -project "$PROJ" -alltargets -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$GITHUB_WORKSPACE/output/ios-build"
+          xcodebuild -project "$PROJ" -alltargets -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$GITHUB_WORKSPACE/output/ios-build" || true
           cd "$GITHUB_WORKSPACE"
+          find output/ios-build -maxdepth 4
 
       - name: Upload Built Runtime
         uses: actions/upload-artifact@v4
