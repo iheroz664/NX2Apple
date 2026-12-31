@@ -11,11 +11,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install XcodeGen (Fast)
-        run: |
-          curl -L https://github.com -o xcodegen.zip
-          unzip -q xcodegen.zip -d xcodegen_bin
-          sudo cp xcodegen_bin/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
-          xcodegen --version
+        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
 
       - name: Select Xcode
         run: |
@@ -25,8 +21,10 @@ jobs:
 
       - name: Sync Upstream Engine
         run: |
+          GH="https://github.com"
+          REPO="$GH/seedds/nxnative.git"
           ENGINE_COMMIT=$(cat engine-commit.txt 2>/dev/null || echo "main")
-          git clone https://github.com engine
+          git clone "$REPO" engine
           if [ "$ENGINE_COMMIT" != "main" ]; then
             cd engine && git checkout "$ENGINE_COMMIT" && cd ..
           fi
