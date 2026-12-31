@@ -78,6 +78,17 @@ extension View {
     }
 }
 
+enum ToolbarVerticalBehaviorShim {
+    case automatic
+    case disabled
+}
+
+extension View {
+    func toolbarVerticalBehavior(_ behavior: ToolbarVerticalBehaviorShim) -> some View {
+        self
+    }
+}
+
 enum PresentationPlacementShim {
     case leading
     case trailing
@@ -89,15 +100,23 @@ extension View {
     }
 }
 
-struct ArrangementView<Content: View>: View {
-    let content: Content
+// Shows only the primary pane. The secondary pane is dropped in this build.
+struct ArrangementView<Primary: View, Secondary: View>: View {
+    private let primary: Primary
 
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
+    init(@ViewBuilder _ primary: () -> Primary,
+         @ViewBuilder secondary: () -> Secondary) {
+        self.primary = primary()
     }
 
     var body: some View {
-        content
+        primary
+    }
+}
+
+extension ArrangementView where Secondary == EmptyView {
+    init(@ViewBuilder _ primary: () -> Primary) {
+        self.primary = primary()
     }
 }
 
