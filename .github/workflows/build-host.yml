@@ -5,7 +5,8 @@ on:
 
 jobs:
   build-ios-runtime:
-    runs-on: macos-15-intel
+    runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - name: Checkout NX2Apple
         uses: actions/checkout@v4
@@ -15,6 +16,7 @@ jobs:
 
       - name: Select Latest Xcode (Swift 6.2)
         run: |
+          set -euo pipefail
           ls -d /Applications/Xcode*.app
           XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
@@ -23,23 +25,17 @@ jobs:
 
       - name: Sync Upstream Engine
         run: |
-          python3 tools/engine.py sync || {
-            GH="https://github.com"
-            REPO="$GH/seedds/nxnative.git"
-            git clone --depth 1 "$REPO" engine
-          }
+          set -euo pipefail
+          if ! python3 tools/engine.py sync; then
+            echo "engine.py sync failed, falling back to direct clone"
+            rm -rf engine
+            git clone --depth 1 "https://github.com/seedds/nxnative.git" engine
+          fi
+          test -d engine
 
       - name: Build Official DmShell.app & NX2Apple.ipa
         run: |
+          set -euo pipefail
+          rm -rf output/ios-build
           mkdir -p output/ios-build/Payload
           python3 tools/build_shell_template.py --engine engine --out output/ios-build/Payload/DmShell.app
-          cd output/ios-build
-          zip -qry NX2Apple-v1.5.9.ipa Payload
-          cd "$GITHUB_WORKSPACE"
-          ls -lh output/ios-build/
-
-      - name: Upload Built Runtime
-        uses: actions/upload-artifact@v4
-        with:
-          name: nxnative-ios-runtime
-          path: output/ios-build/
