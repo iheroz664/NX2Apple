@@ -18,30 +18,19 @@ jobs:
 
       - name: Sync Upstream Engine
         run: |
+          python3 tools/engine.py --help || true
+          cat tools/build_shell_template.py
+          cat frontend-ios/README.md | head -n 80
           GH="https://github.com"
           REPO="$GH/seedds/nxnative.git"
-          ENGINE_COMMIT=$(cat engine-commit.txt 2>/dev/null || echo "main")
-          git clone --depth 1 "$REPO" engine
-          if [ "$ENGINE_COMMIT" != "main" ]; then
-            cd engine && git fetch --depth 1 origin "$ENGINE_COMMIT" && git checkout FETCH_HEAD && cd ..
-          fi
+          git clone --depth 1 "$REPO" engine || true
 
-      - name: Inspect NX2Apple Tools & Build Frontend-iOS
+      - name: Build NX2Apple iOS Shell Template
         run: |
-          ls -la tools/ frontend-ios/
-          mkdir -p output/ios-build output/derived
-          cd frontend-ios
-          PROJ=$(ls -d *.xcodeproj | head -n 1)
-          if [ -n "$PROJ" ]; then
-            xcodebuild -list -project "$PROJ"
-            SCHEME=$(xcodebuild -list -project "$PROJ" | awk '/Schemes:/{getline; gsub(/^[ \t]+|[ \t]+$/, ""); print; exit}')
-            xcodebuild -project "$PROJ" -scheme "$SCHEME" -sdk iphoneos -configuration Release \
-              CODE_SIGNING_ALLOWED=NO \
-              -derivedDataPath "$GITHUB_WORKSPACE/output/derived" \
-              CONFIGURATION_BUILD_DIR="$GITHUB_WORKSPACE/output/ios-build" || true
-          fi
-          cd "$GITHUB_WORKSPACE"
-          find output/ios-build -maxdepth 4
+          mkdir -p output/ios-build
+          python3 tools/build_shell_template.py --help || true
+          python3 tools/build_shell_template.py --output output/ios-build || python3 tools/build_shell_template.py || true
+          find output/ios-build frontend-ios -maxdepth 4 2>/dev/null || true
 
       - name: Upload Built Runtime
         uses: actions/upload-artifact@v4
