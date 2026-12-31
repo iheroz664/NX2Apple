@@ -10,8 +10,12 @@ jobs:
       - name: Checkout NX2Apple
         uses: actions/checkout@v4
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen (Fast)
+        run: |
+          curl -L https://github.com -o xcodegen.zip
+          unzip -q xcodegen.zip -d xcodegen_bin
+          sudo cp xcodegen_bin/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+          xcodegen --version
 
       - name: Select Xcode
         run: |
