@@ -5,7 +5,7 @@ on:
 
 jobs:
   build-ios-runtime:
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - name: Checkout NX2Apple
         uses: actions/checkout@v4
