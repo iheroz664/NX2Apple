@@ -62,6 +62,25 @@ jobs:
       - name: Build Official DmShell.app & NX2Apple.ipa
         run: |
           set -euo pipefail
+          SCRIPT="tools/build_shell_template.py"
+          if [ ! -f "$SCRIPT" ]; then
+            echo "Missing $SCRIPT. Files in tools/:"
+            ls -la tools/
+            exit 1
+          fi
           rm -rf output/ios-build
           mkdir -p output/ios-build/Payload
-          python3 tools/build_
+          python3 "$SCRIPT" --engine engine --out output/ios-build/Payload/DmShell.app
+          test -d output/ios-build/Payload/DmShell.app
+          cd output/ios-build
+          zip -qry NX2Apple-v1.5.9.ipa Payload
+          cd "$GITHUB_WORKSPACE"
+          ls -lh output/ios-build/
+
+      - name: Upload Built Runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: nxnative-ios-runtime
+          path: output/ios-build/
+          if-no-files-found: error
+          retention-days: 7
