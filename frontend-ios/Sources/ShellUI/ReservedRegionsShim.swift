@@ -1,9 +1,8 @@
 import UIKit
 import SwiftUI
 
-// Compatibility shim for APIs that Xcode 26.3's SDK does not provide
-// (reservedRegions, UIHingeInteraction). Reports no reserved regions and
-// no hinge, so the layout uses its non-foldable path.
+// Compatibility shim for APIs missing from the Xcode 26.3 SDK.
+// Reports no reserved regions and no hinge, so the layout uses its non-foldable path.
 
 enum ReservedRegionKind {
     case division
@@ -52,4 +51,9 @@ final class UIHingeInteraction: NSObject {
     init(handler: @escaping (AnyObject?, Update) -> Void) {
         super.init()
     }
+}
+
+extension UIView {
+    func addInteraction(_ interaction: UIHingeInteraction) {}
+    func removeInteraction(_ interaction: UIHingeInteraction) {}
 }
