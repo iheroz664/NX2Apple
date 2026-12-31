@@ -5,7 +5,7 @@ on:
 
 jobs:
   build-ios-runtime:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - name: Checkout NX2Apple
@@ -39,3 +39,16 @@ jobs:
           rm -rf output/ios-build
           mkdir -p output/ios-build/Payload
           python3 tools/build_shell_template.py --engine engine --out output/ios-build/Payload/DmShell.app
+          test -d output/ios-build/Payload/DmShell.app
+          cd output/ios-build
+          zip -qry NX2Apple-v1.5.9.ipa Payload
+          cd "$GITHUB_WORKSPACE"
+          ls -lh output/ios-build/
+
+      - name: Upload Built Runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: nxnative-ios-runtime
+          path: output/ios-build/
+          if-no-files-found: error
+          retention-days: 7
