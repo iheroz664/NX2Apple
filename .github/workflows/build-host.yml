@@ -10,9 +10,6 @@ jobs:
       - name: Checkout NX2Apple
         uses: actions/checkout@v4
 
-      - name: Install XcodeGen (Fast)
-        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
-
       - name: Select Xcode
         run: |
           XCODE_APP=$(ls -d /Applications/Xcode*.app | head -n 1)
@@ -24,33 +21,27 @@ jobs:
           GH="https://github.com"
           REPO="$GH/seedds/nxnative.git"
           ENGINE_COMMIT=$(cat engine-commit.txt 2>/dev/null || echo "main")
-          git clone "$REPO" engine
+          git clone --depth 1 "$REPO" engine
           if [ "$ENGINE_COMMIT" != "main" ]; then
-            cd engine && git checkout "$ENGINE_COMMIT" && cd ..
+            cd engine && git fetch --depth 1 origin "$ENGINE_COMMIT" && git checkout FETCH_HEAD && cd ..
           fi
 
-      - name: Stage & Build iOS Host + Metal Shaders
+      - name: Inspect NX2Apple Tools & Build Frontend-iOS
         run: |
-          cat engine/dm/ios/tools/ios_metal.py || true
-          head -n 80 engine/dm/ios/tools/build_ipa.sh || true
-          mkdir -p engine/dm/ios/Gen/dm engine/dm/ios/Gen/src engine/dm/ios/Gen/main engine/dm/ios/Gen/Assets.xcassets output/ios-build output/derived
-          cp -R engine/dm/dm/* engine/dm/ios/Gen/dm/ 2>/dev/null || cp -R engine/dm/* engine/dm/ios/Gen/dm/ 2>/dev/null || true
-          cp -R engine/src/* engine/dm/ios/Gen/src/ 2>/dev/null || true
-          touch engine/dm/ios/Gen/embed.S engine/dm/ios/Gen/main/main.c
-          cat << 'EOF' > engine/dm/ios/Gen/dm.xcconfig
-          PRODUCT_BUNDLE_IDENTIFIER = org.nxnative.host
-          IPHONEOS_DEPLOYMENT_TARGET = 16.0
-          EOF
-          cd engine/dm/ios
-          xcodegen generate
+          ls -la tools/ frontend-ios/
+          mkdir -p output/ios-build output/derived
+          cd frontend-ios
           PROJ=$(ls -d *.xcodeproj | head -n 1)
-          xcodebuild -project "$PROJ" -alltargets -sdk iphoneos -configuration Release \
-            CODE_SIGNING_ALLOWED=NO \
-            -derivedDataPath "$GITHUB_WORKSPACE/output/derived" \
-            SYMROOT="$GITHUB_WORKSPACE/output/symroot" \
-            CONFIGURATION_BUILD_DIR="$GITHUB_WORKSPACE/output/ios-build" || true
+          if [ -n "$PROJ" ]; then
+            xcodebuild -list -project "$PROJ"
+            SCHEME=$(xcodebuild -list -project "$PROJ" | awk '/Schemes:/{getline; gsub(/^[ \t]+|[ \t]+$/, ""); print; exit}')
+            xcodebuild -project "$PROJ" -scheme "$SCHEME" -sdk iphoneos -configuration Release \
+              CODE_SIGNING_ALLOWED=NO \
+              -derivedDataPath "$GITHUB_WORKSPACE/output/derived" \
+              CONFIGURATION_BUILD_DIR="$GITHUB_WORKSPACE/output/ios-build" || true
+          fi
           cd "$GITHUB_WORKSPACE"
-          find output/ios-build output/symroot -maxdepth 4 2>/dev/null || true
+          find output/ios-build -maxdepth 4
 
       - name: Upload Built Runtime
         uses: actions/upload-artifact@v4
