@@ -3,6 +3,10 @@ name: Build Updated iOS Host & Shaders
 on:
   workflow_dispatch:
 
+concurrency:
+  group: build-ios-runtime
+  cancel-in-progress: true
+
 jobs:
   build-ios-runtime:
     runs-on: macos-15-intel
@@ -12,7 +16,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install XcodeGen
-        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+        run: |
+          set -euo pipefail
+          XG_VER=2.44.1
+          mkdir -p "$HOME/bin"
+          if curl -fsSL -o xcodegen.zip "https://github.com/yonaskolb/XcodeGen/releases/download/${XG_VER}/xcodegen.zip"; then
+            unzip -qo xcodegen.zip -d xcodegen-dist
+            rm -rf "$HOME/xcodegen"
+            mv xcodegen-dist/xcodegen "$HOME/xcodegen"
+            ln -sf "$HOME/xcodegen/bin/xcodegen" "$HOME/bin/xcodegen"
+          else
+            echo "XcodeGen release download failed, falling back to Homebrew"
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+          fi
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/bin:$PATH"
+          xcodegen --version || true
 
       - name: Select Latest Xcode (Swift 6.2)
         run: |
@@ -33,22 +52,4 @@ jobs:
           fi
           test -d engine
 
-      - name: Build Official DmShell.app & NX2Apple.ipa
-        run: |
-          set -euo pipefail
-          rm -rf output/ios-build
-          mkdir -p output/ios-build/Payload
-          python3 tools/build_shell_template.py --engine engine --out output/ios-build/Payload/DmShell.app
-          test -d output/ios-build/Payload/DmShell.app
-          cd output/ios-build
-          zip -qry NX2Apple-v1.5.9.ipa Payload
-          cd "$GITHUB_WORKSPACE"
-          ls -lh output/ios-build/
-
-      - name: Upload Built Runtime
-        uses: actions/upload-artifact@v4
-        with:
-          name: nxnative-ios-runtime
-          path: output/ios-build/
-          if-no-files-found: error
-          retention-days: 7
+      - name:
